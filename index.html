@@ -471,8 +471,8 @@ function render(b){B=b;INBOX=b.inbox||'';
  $('ordersNote').textContent=orders.length?((b.orders_date||'')+' の指示です。米国市場の寄付（日本時間 22:30、冬は 23:30）に指値で注文してください。売りを先にします。'+(b.limit_note||'')+'買えたら「実際に買った内容」を直して送信してください。'):'いま出ている注文はありません。';
  const unc=orders.length&&b.cash_split&&!b.cash_split.confirmed;
  const fxn=b.fx_need,fxb=fxn&&orders.length?(fxn.need_usd>0
-   ?`<div class="banner"><b>円からドルに替える額：約 $${num(fxn.need_usd,0)}（約 ${yen(fxn.need_jpy)}）</b>買いの合計は指値いっぱいで $${num(fxn.buy_usd,0)}、ドルの残金は $${num(fxn.usd_cash,0)}${fxn.sell_usd>0?`、売りの代金の見込みは $${num(fxn.sell_usd,0)}です。売りが約定しなかった時に備えるなら $${num(fxn.need_usd_nosell,0)}`:''}です。</div>`
-   :`<div class="banner"><b>円からドルに替える必要はありません</b>ドルの残金${fxn.sell_usd>0?'と売りの代金':''}で足ります。</div>`):'';
+   ?`<div class="banner"><b>円からドルに替える額：約 $${num(fxn.need_usd,0)}（約 ${yen(fxn.need_jpy)}）</b>買いの合計は指値いっぱいと手数料の見込みで $${num(fxn.buy_usd,0)}、ドルの残金は $${num(fxn.usd_cash,0)}${fxn.sell_usd>0?`、売りの代金の見込みは $${num(fxn.sell_usd,0)}です。売りが約定しなかった時に備えるなら $${num(fxn.need_usd_nosell,0)}`:''}です。</div>`
+   :`<div class="banner"><b>円からドルに替える必要はありません</b>ドルの残金${fxn.sell_usd>0?'と売りの代金':''}で足ります（指値いっぱいと手数料の見込みで $${num(fxn.buy_usd,2)}、ドルの残金 $${num(fxn.usd_cash,2)}）。注文は指値、決済は外貨決済（ドル）にしてください。</div>`):'';
  $('verifyBox').innerHTML=fxb+(unc?'<div class="banner alert"><b>残金が照合されていません</b>注文の合計が口座の残金を超えていないか、moomoo で確かめてから注文してください（「記録」の「口座の残金の確認」で照合できます）。</div>':'')+(!v?'':(v.status==='pending'?'<div class="banner alert"><b>Claude の検算が終わるまで、注文しないでください</b>結果が届くと、通知と画面に出ます（「注文の時間です」の知らせも検算の後に届きます）。</div>'
    :`<div class="banner ${v.status==='ok'?'info':'alert'}"><b>Claude の検算：${({ok:'問題なし',caution:'注意あり',incomplete:'途中まで'})[v.status]||''}</b>${esc(v.summary||'')}${v.checked_at?'<div class="mut">'+esc(v.checked_at.replace('T',' ').slice(0,16))+' 確認</div>':''}</div>`));
  const keep={};document.querySelectorAll('#orders input[id]').forEach(x=>{keep[x.id]=x.value});
