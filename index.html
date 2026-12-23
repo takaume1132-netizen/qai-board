@@ -227,6 +227,7 @@ nav.tabs .dot{position:absolute;top:-2px;left:calc(50% + 10px);min-width:18px;he
    <label>銘柄<input id="o_tk" placeholder="例：RNR" autocapitalize="characters"></label>
    <label>値段（ドル）<input id="o_px" inputmode="decimal"></label>
    <label>口数<input id="o_sh" inputmode="decimal"></label>
+   <label>手数料（ドル）<input id="o_fee" inputmode="decimal" placeholder="約定明細の額"></label>
   </div>
   <div class="act2"><div class="seg" id="o_side"><button class="on" data-v="買">買い</button><button data-v="売">売り</button></div><button class="p" onclick="sendOther()">送信</button></div>
   <div class="note">銘柄はティッカー（例：SM、TQQQ）、値段は1株のドル、口数は株数（端株は小数）で入れてください。投資信託は記録できません。</div>
@@ -302,7 +303,7 @@ function saveSends(a){ls.set('qai_sends',JSON.stringify(a.slice(-40)))}
 function addSend(x){const a=sends();a.push(x);saveSends(a)}
 function fillText(f){const sh=f.shares,px=f.price;if(f.ticker==='DEPOSIT')return '入金 '+yen(+f.jpy);if(f.ticker==='CASHDUAL')return '残金 円 '+yen(+f.jpy)+'／$'+num(+sh,2);
  if(f.ticker==='CASHJPY')return '残金 '+yen(+sh);if(f.ticker==='CASH')return '残金 $'+num(+sh,2);if(f.ticker==='CASHOK')return '残金は合っている';
- return f.ticker+' '+(f.side==='sell'?'売':'買')+' '+sh+'株 $'+num(+px,2)}
+ return f.ticker+' '+(f.side==='sell'?'売':'買')+' '+sh+'株 $'+num(+px,2)+(f.fee!=null&&f.fee!==''?'・手数料 $'+num(+f.fee,2):'')}
 function renderSends(b){const pc={};for(const f of (b.fills_recent||[]))pc[f.id]=f;const canc=new Set(b.canceled||[]);const items=[],ids=new Set();
  for(const x of sends().slice().reverse()){if(!x.id||String(x.text).startsWith('取消'))continue;ids.add(x.id);
   items.push({id:x.id,text:x.text,when:new Date(x.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),pc:!!pc[x.id],canceled:!!x.canceled||canc.has(x.id)})}
@@ -344,7 +345,7 @@ function orderHtml(o,i){
  const whole=o.shares_whole!=null?`<div class="note">端株が使えない場合は <b>${o.shares_whole}株</b>です（${money(o.amount_usd_whole,o.amount_jpy_whole)}）。差額は翌月末に回します。 <button class="small setq" data-i="${i}" data-q="${o.shares_whole}">1株単位</button> <button class="small setq" data-i="${i}" data-q="${esc(o.shares)}">端株</button></div>`:'';
  const inputs=o.fund
   ?`<div class="act"><label>銘柄<input value="CORE（投信）" disabled></label><label>購入額（円）<input id="a_px${i}" inputmode="numeric" value="${o.amount_jpy??''}"></label><label>口数<input value="—" disabled></label></div>`
-  :`<div class="act"><label>銘柄<input id="a_tk${i}" value="${esc(o.ticker)}" autocapitalize="characters"></label><label>${sell?'売却値':'購入値'}（ドル）<input id="a_px${i}" inputmode="decimal" value="${o.limit??''}"></label><label>口数<input id="a_sh${i}" inputmode="decimal" value="${typeof o.shares==='number'?o.shares:(o.held??'')}"></label></div>`;
+  :`<div class="act"><label>銘柄<input id="a_tk${i}" value="${esc(o.ticker)}" autocapitalize="characters"></label><label>${sell?'売却値':'購入値'}（ドル）<input id="a_px${i}" inputmode="decimal" value="${o.limit??''}"></label><label>口数<input id="a_sh${i}" inputmode="decimal" value="${typeof o.shares==='number'?o.shares:(o.held??'')}"></label><label>手数料（ドル）<input id="a_fee${i}" inputmode="decimal" placeholder="約定明細の額"></label></div>`;
  const hint=o.fund?'投資信託は金額で注文します。':(sell?'指示の口数を売り、売れた口数と値段を送信してください。':(Number.isInteger(Number(o.shares))?'1株単位で注文し、買えた口数を送信してください。':'端株（小数）で注文してください。端株が使えない場合は1株単位で買い、その口数を送信してください。'));
  const uf=(B.unfilled||{})[o.ticker],sk=(B.skipped||[]).includes(o.ticker),av=(B.avoid||{})[o.ticker];
  const st=o.filled?'<div class="st ok">取り込み済みです。</div>':(av?`<div class="st ng">見送りを受け付けました。${av.replaced_by?esc(av.replaced_by)+' に置き換えました。':'次の朝、次の順位の銘柄に置き換えた注文を出します。'}</div>`:(sk?'<div class="st ng">3日続けて買えなかったので見送りました。現金は月初の買い付けで次の銘柄に回します。</div>'
@@ -373,13 +374,19 @@ document.addEventListener('click',e=>{const b=e.target.closest('.setq');if(b){e.
 async function sendOrder(i){const o=B.orders[i],side=o.side.includes('売')?'売':'買';let text;
  if(o.fund){const a=$('a_px'+i).value.replace(/[,，¥]/g,'').trim();if(!a||isNaN(+a))return msgTo('a_msg'+i,'購入額（円）を入れてください。',false);text='CORE '+side+' '+a}
  else{const t=$('a_tk'+i).value.trim().toUpperCase(),px=$('a_px'+i).value.trim(),sh=$('a_sh'+i).value.trim();
-  if(!t||!px||!sh||isNaN(+px)||isNaN(+sh))return msgTo('a_msg'+i,'銘柄・値段・口数を入れてください。',false);text=t+' '+side+' '+sh+' '+px}
+  if(!t||!px||!sh||isNaN(+px)||isNaN(+sh))return msgTo('a_msg'+i,'銘柄・値段・口数を入れてください。',false);
+  if(+sh<=0||+px<=0)return msgTo('a_msg'+i,'値段と口数は0より大きい数で入れてください。',false);
+  const fe=(($('a_fee'+i)||{}).value||'').replace(/[$＄]/g,'').trim();if(fe&&(isNaN(+fe)||!isFinite(+fe)||+fe<0||+fe>Math.max(25,0.1*(+px)*(+sh))))return msgTo('a_msg'+i,'手数料は約定明細のドルの額を入れてください（空でも送れます）。',false);
+  text=t+' '+side+' '+sh+' '+px+(fe?' 手数料 '+fe:'')}
  const [ok,m]=await post(text);msgTo('a_msg'+i,m,ok);
  if(ok){markSent((B.orders_date||'')+'|'+o.ticker+'|'+i,nowText());renderSteps(B);updateDot()}}
 async function sendOther(){const t=$('o_tk').value.trim().toUpperCase(),px=$('o_px').value.trim(),sh=$('o_sh').value.trim().replace(/[,，]/g,''),side=segv($('o_side'));let text;
  // 2026-09-23: CORE（投資信託）は商品を特定できないので受け付けない（ティッカーで入れる）
  if(t==='CORE')return msgTo('o_msg','投資信託は記録できません。ETF や株のティッカーで入れてください。',false);
- if(!t||!px||!sh||isNaN(+px)||isNaN(+sh))return msgTo('o_msg','銘柄・値段・口数を入れてください。',false);text=t+' '+side+' '+sh+' '+px
+ if(!t||!px||!sh||isNaN(+px)||isNaN(+sh))return msgTo('o_msg','銘柄・値段・口数を入れてください。',false);
+ if(+sh<=0||+px<=0)return msgTo('o_msg','値段と口数は0より大きい数で入れてください。',false);
+ const fe=(($('o_fee')||{}).value||'').replace(/[$＄]/g,'').trim();if(fe&&(isNaN(+fe)||!isFinite(+fe)||+fe<0||+fe>Math.max(25,0.1*(+px)*(+sh))))return msgTo('o_msg','手数料は約定明細のドルの額を入れてください（空でも送れます）。',false);
+ text=t+' '+side+' '+sh+' '+px+(fe?' 手数料 '+fe:'')
  const [ok,m]=await post(text);msgTo('o_msg',m,ok)}
 async function sendDeposit(){const c=$('f_dep').value.trim().replace(/[,，¥]/g,'');if(!c||isNaN(+c))return msgTo('d_msg','今月の追加投資額（円）を入れてください。',false);const [ok,m]=await post('入金 '+c);msgTo('d_msg',m,ok)}
 async function cashOk(){const [ok,m]=await post('残金確認 OK');msgTo('c_msg',ok?'合っていることを送りました。':m,ok)}
@@ -486,7 +493,7 @@ function render(b){B=b;INBOX=b.inbox||'';
  $('basis').textContent=b.curve_kind==='actual'?(b.basis||''):'';const nm=b.names||{};
  $('holdHead').textContent=b.n_holdings?(b.n_holdings+' 銘柄'+(b.total_jpy!=null?'・'+money(b.total_usd,b.total_jpy):'')):'';
  $('hlist').innerHTML=(b.holdings||[]).map(h=>`<div class="hrow"><div class="av" style="background:${avColor(h.ticker)}">${esc(h.ticker.slice(0,4))}</div>
-   <div class="hmid"><b>${esc(h.ticker)}</b><span>${esc(h.name||nm[h.ticker]||'')}</span><span class="num">${h.shares!=null?qty(h.shares)+' 株・':''}比率 ${(h.weight*100).toFixed(1)}%</span><div class="bar"><i style="width:${Math.min(100,h.weight*100*2.5)}%"></i></div></div>
+   <div class="hmid"><b>${esc(h.ticker)}</b><span>${esc(h.name||nm[h.ticker]||'')}</span><span class="num">${h.shares!=null?qty(h.shares)+' 株・':''}比率 ${(h.weight*100).toFixed(1)}%${h.avg?'・取得単価 $'+num(h.avg,2)+'（手数料込み）':''}</span><div class="bar"><i style="width:${Math.min(100,h.weight*100*2.5)}%"></i></div></div>
    <div class="hright num"><b>${money(h.value_usd,h.value_jpy)}</b><span class="${cls(h.gain)}">${pct(h.gain,1)}</span></div></div>`).join('')
   ||'<div class="empty">—</div>';
  $('cash').textContent=(b.cash_jpy!=null?'現金 '+money(b.cash_usd,b.cash_jpy):'')+(b.pending?'／注文待ち：'+b.pending:'');
